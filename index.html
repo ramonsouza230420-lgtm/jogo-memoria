@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Jogo da Memória</title>
+<meta name="description" content="Jogo da memória com frutas. Vire as cartas e encontre os pares.">
+<meta name="theme-color" content="#2f6f5e">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+:root {
+  box-sizing: border-box;
+  --bg: #e6efe9;
+  --text: #173d33;
+  --muted: #4f6b61;
+  --face: #fdfdfa;
+  --back: #2f6f5e;
+  --back-ink: #f3efe2;
+  --done: #cfe7d9;
+  --accent: #2f6f5e;
+  --accent-ink: #ffffff;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f2a22;
+    --text: #eaf3ef;
+    --muted: #9fb9ae;
+    --face: #f6f8f5;
+    --back: #d9a441;
+    --back-ink: #3a2a08;
+    --done: #1f4a3b;
+    --accent: #d9a441;
+    --accent-ink: #2a1f05;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f2a22;
+  --text: #eaf3ef;
+  --muted: #9fb9ae;
+  --face: #f6f8f5;
+  --back: #d9a441;
+  --back-ink: #3a2a08;
+  --done: #1f4a3b;
+  --accent: #d9a441;
+  --accent-ink: #2a1f05;
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: inherit; }
+
+html { height: 100%; }
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  display: flex;
+  justify-content: center;
+  padding: 24px 16px;
+}
+
+.wrap {
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+h1 {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 700;
+  font-size: 1.9rem;
+  letter-spacing: -0.01em;
+  text-align: center;
+}
+
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 20px;
+  font-size: 0.95rem;
+}
+.stats p { margin: 0; }
+.label { color: var(--muted); }
+.stats strong { font-variant-numeric: tabular-nums; }
+
+.board {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  width: 100%;
+}
+
+.card {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  cursor: pointer;
+  perspective: 800px;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.card:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.card.matched { cursor: default; opacity: 0.8; }
+
+.inner {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transition: transform 0.45s ease;
+}
+.card.flipped .inner,
+.card.matched .inner { transform: rotateY(180deg); }
+
+.face {
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+}
+.back {
+  background-color: var(--back);
+  background-image: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.08) 0 6px, transparent 6px 12px);
+}
+.front {
+  background: var(--face);
+  color: #173d33;
+  transform: rotateY(180deg);
+  font-size: clamp(1.5rem, 7vw, 2.1rem);
+}
+.card.matched .front { background: var(--done); }
+
+.msg {
+  min-height: 1.5em;
+  margin: 0;
+  text-align: center;
+  font-size: 1rem;
+}
+
+.restart {
+  font: inherit;
+  font-weight: 600;
+  background: var(--accent);
+  color: var(--accent-ink);
+  border: 0;
+  border-radius: 999px;
+  padding: 10px 22px;
+  cursor: pointer;
+}
+.restart:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .inner { transition: none; }
+}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <h1>Jogo da Memória</h1>
+  <div class="stats">
+    <p><span class="label">Jogadas</span> <strong id="moves">0</strong></p>
+    <p><span class="label">Tempo</span> <strong id="time">0:00</strong></p>
+    <p><span class="label">Pares</span> <strong id="pairs">0/8</strong></p>
+  </div>
+  <div id="board" class="board"></div>
+  <p id="msg" class="msg" role="status" aria-live="polite"></p>
+  <button id="restart" class="restart" type="button">Novo jogo</button>
+</main>
+
+<script>
+const EMOJIS = ["🍎", "🍌", "🍇", "🍓", "🍒", "🍍", "🥝", "🍉"];
+
+const board = document.getElementById("board");
+const movesEl = document.getElementById("moves");
+const timeEl = document.getElementById("time");
+const pairsEl = document.getElementById("pairs");
+const msgEl = document.getElementById("msg");
+document.getElementById("restart").addEventListener("click", newGame);
+
+let deck = [];
+let firstCard = null;
+let locked = false;
+let finished = false;
+let moves = 0;
+let matches = 0;
+let startTime = null;
+let timerId = null;
+let unlockTimer = null;
+
+function shuffle(list) {
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return list;
+}
+
+function formatTime(ms) {
+  const total = Math.floor(ms / 1000);
+  const min = Math.floor(total / 60);
+  const sec = String(total % 60).padStart(2, "0");
+  return `${min}:${sec}`;
+}
+
+function tick() {
+  timeEl.textContent = formatTime(Date.now() - startTime);
+}
+
+function newGame() {
+  clearInterval(timerId);
+  clearTimeout(unlockTimer);
+  timerId = null;
+  unlockTimer = null;
+  startTime = null;
+  firstCard = null;
+  locked = false;
+  finished = false;
+  moves = 0;
+  matches = 0;
+
+  deck = shuffle([...EMOJIS, ...EMOJIS]);
+  board.innerHTML = "";
+  deck.forEach((emoji, index) => {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "card";
+    card.dataset.index = index;
+    card.innerHTML =
+      '<div class="inner">' +
+        '<div class="face back"></div>' +
+        `<div class="face front">${emoji}</div>` +
+      "</div>";
+    card.addEventListener("click", () => flip(card));
+    board.appendChild(card);
+  });
+
+  movesEl.textContent = "0";
+  timeEl.textContent = "0:00";
+  pairsEl.textContent = `0/${EMOJIS.length}`;
+  msgEl.textContent = "Encontre os pares!";
+}
+
+function flip(card) {
+  if (locked || finished) return;
+  if (card.classList.contains("flipped") || card.classList.contains("matched")) return;
+
+  if (startTime === null) {
+    startTime = Date.now();
+    timerId = setInterval(tick, 1000);
+  }
+
+  card.classList.add("flipped");
+
+  if (firstCard === null) {
+    firstCard = card;
+    return;
+  }
+
+  const first = firstCard;
+  const second = card;
+  firstCard = null;
+  moves++;
+  movesEl.textContent = String(moves);
+
+  if (deck[first.dataset.index] === deck[second.dataset.index]) {
+    first.classList.add("matched");
+    second.classList.add("matched");
+    matches++;
+    pairsEl.textContent = `${matches}/${EMOJIS.length}`;
+    if (matches === EMOJIS.length) win();
+  } else {
+    locked = true;
+    unlockTimer = setTimeout(() => {
+      first.classList.remove("flipped");
+      second.classList.remove("flipped");
+      locked = false;
+      unlockTimer = null;
+    }, 900);
+  }
+}
+
+function win() {
+  finished = true;
+  clearInterval(timerId);
+  tick();
+  msgEl.textContent =
+    `Parabéns! Você encontrou os ${EMOJIS.length} pares em ${moves} jogadas e ${timeEl.textContent}.`;
+}
+
+newGame();
+</script>
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
